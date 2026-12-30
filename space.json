@@ -1,0 +1,8 @@
+{
+  "description": "A Linux terminal fastfetch ASCII animated 3D dynamic single page portfolio for Athul P Sudheer, Solution Architect, Linux eBPF Kubernetes fintech Riyadh.",
+  "entry": "client/dist/index.html",
+  "name": "Portfolio",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "portfolio"
+}
