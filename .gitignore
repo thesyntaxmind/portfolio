@@ -1,0 +1,15 @@
+node_modules/
+dist/
+client/dist/
+server/dist/
+app.db
+app.db-*
+*.db
+.env
+.env.*
+!.env.example
+audits/
+.harness/
+.space-build*/
+*.tsbuildinfo*
+.DS_Store
