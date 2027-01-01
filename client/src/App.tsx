@@ -24,6 +24,7 @@ const LINKS = [
   { id: "github", label: "GitHub", handle: "@thesyntaxmind", url: "https://github.com/thesyntaxmind" },
   { id: "linkedin", label: "LinkedIn", handle: "in/athulpsudheer", url: "https://www.linkedin.com/in/athulpsudheer" },
   { id: "x", label: "X", handle: "@syntax_min9", url: "https://x.com/syntax_min9" },
+  { id: "reddit", label: "Reddit", handle: "u/thesyntaxmind", url: "https://www.reddit.com/user/thesyntaxmind/" },
 ] as const;
 
 const SKILLS = [
@@ -421,7 +422,7 @@ const HELP = [
   "experience    career log",
   "contact       links",
   "theme <name>  hackerman|tokyo-night|gruvbox|catppuccin",
-  "open <site>   github|linkedin|x",
+  "open <site>   github|linkedin|x|reddit",
   "date          Riyadh time",
   "clear         clear the terminal",
 ].join("\n");
@@ -485,7 +486,7 @@ function Terminal({ onTheme }: { onTheme: (t: ThemeId) => void }) {
         if (link) {
           push(`opening ${link.url} …`);
           window.open(link.url, "_blank", "noopener,noreferrer");
-        } else push("usage: open github|linkedin|x", "err");
+        } else push("usage: open github|linkedin|x|reddit", "err");
         break;
       }
       case "date": {
