@@ -1,24 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-
-/*
- * Portfolio registry — design inspired by plugins.omarchy.org:
- * black + phosphor accent, mono everywhere, uppercase micro-labels with
- * counts, hairline square cards, filter chips, copy buttons, marquee ticker.
- * Adapted for a person, not a marketplace. No companion, no scanlines.
- */
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Companion, FxLayer, MorphName, Tilt, DotGridHero, type Character } from "./fx";
 
 /* ------------------------------------------------------------------ */
-/* Data — Athul's public profile (unchanged facts, new presentation)   */
+/* Data — Athul's public profile                                       */
 /* ------------------------------------------------------------------ */
 
-type ThemeId = "hackerman" | "tokyo-night" | "gruvbox" | "catppuccin";
+type Theme = "green" | "amber" | "cyan" | "magenta";
+type Shape = "torus" | "cube" | "sphere" | "knot" | "dna";
 
-const THEMES: { id: ThemeId; label: string }[] = [
-  { id: "hackerman", label: "Hackerman" },
-  { id: "tokyo-night", label: "Tokyo Night" },
-  { id: "gruvbox", label: "Gruvbox" },
-  { id: "catppuccin", label: "Catppuccin" },
-];
+const THEME_COLORS: Record<Theme, string> = {
+  green: "#4ade80",
+  amber: "#fbbf24",
+  cyan: "#22d3ee",
+  magenta: "#e879f9",
+};
 
 const LINKS = [
   { id: "github", label: "GitHub", handle: "@thesyntaxmind", url: "https://github.com/thesyntaxmind" },
@@ -27,89 +22,65 @@ const LINKS = [
   { id: "reddit", label: "Reddit", handle: "u/thesyntaxmind", url: "https://www.reddit.com/user/thesyntaxmind/" },
 ] as const;
 
+const ROLES = [
+  "Solution Architect @ Al Rajhi Bank",
+  "Linux / eBPF explorer",
+  "Kubernetes & OpenShift engineer",
+  "Fintech systems builder — Riyadh",
+  "Reverse-engineering hobbyist",
+];
+
 const SKILLS = [
-  { name: "Java · Spring Boot", level: 92, note: "core banking & B2B services", group: "Backend" },
-  { name: "Solution Architecture", level: 90, note: "ESB, integration, payment rails", group: "Architecture" },
-  { name: "Linux · eBPF · kernel tracing", level: 88, note: "syscalls, scheduling, provenance", group: "Systems" },
-  { name: "Kubernetes · OpenShift · DevOps", level: 85, note: "containers in regulated fintech", group: "Platform" },
-  { name: "Reverse Engineering", level: 78, note: "Ghidra, JADX, binary analysis", group: "Research" },
-  { name: "Wireless Comms & Security", level: 72, note: "RF, protocols, lab tinkering", group: "Research" },
+  { name: "Java · Spring Boot", level: 92, note: "core banking & B2B services" },
+  { name: "Solution Architecture", level: 90, note: "ESB, integration, payment rails" },
+  { name: "Linux · eBPF · kernel tracing", level: 88, note: "syscalls, scheduling, provenance" },
+  { name: "Kubernetes · OpenShift · DevOps", level: 85, note: "containers in regulated fintech" },
+  { name: "Reverse Engineering", level: 78, note: "Ghidra, JADX, binary analysis" },
+  { name: "Wireless Comms & Security", level: 72, note: "RF, protocols, lab tinkering" },
 ];
 
-const TOOLCHAIN = [
-  "Linux", "eBPF", "bpftrace", "Java", "Spring Boot", "Kubernetes", "OpenShift",
-  "Docker", "ESB", "pain.001", "IPS", "SARIE", "Ghidra", "JADX", "Arch", "Hyprland",
-  "Tailscale", "Git", "PostgreSQL", "REST", "DevOps",
-];
-
-type Project = {
-  name: string;
-  category: string;
-  tag: string;
-  status: string;
-  badge: string;
-  desc: string;
-  stack: string[];
-  featured?: boolean;
-};
-
-const PROJECTS: Project[] = [
+const PROJECTS = [
   {
     name: "sched-provenance/",
-    category: "eBPF",
     tag: "eBPF · kernel",
     status: "M0 implemented",
-    badge: "Research",
     desc: "Traces CPU scheduling decisions with eBPF and records why a task ran where it did — scheduler provenance you can actually audit.",
     stack: ["eBPF", "C", "Linux kernel", "bpftrace"],
-    featured: true,
   },
   {
     name: "exec-lineage/",
-    category: "eBPF",
     tag: "eBPF · security",
     status: "exploring",
-    badge: "Research",
     desc: "Follows execve lineage across process trees to reconstruct who spawned what — a syscall-level family tree for incident forensics.",
     stack: ["eBPF", "syscalls", "tracepoints"],
   },
   {
     name: "dividend-payout-platform/",
-    category: "Fintech",
     tag: "fintech · work",
     status: "in production path",
-    badge: "Work",
     desc: "Corporate dividend payouts at bank scale: bulk files split per payment, routed over IPS instant payments or SARIE by threshold, pain.001 messages through ESB/B2B channels.",
     stack: ["Java", "Spring Boot", "ESB", "pain.001", "IPS / SARIE"],
-    featured: true,
   },
   {
     name: "recover-map/",
-    category: "Forensics",
     tag: "forensics · tooling",
     status: "MVP built",
-    badge: "Tooling",
     desc: "Maps account-recovery trails across services — which resets, sessions and devices touched an identity, in one timeline.",
     stack: ["TypeScript", "forensics", "identity"],
   },
   {
     name: "rea-lab/",
-    category: "Reverse Engineering",
     tag: "reverse engineering",
     status: "ongoing",
-    badge: "Research",
     desc: "A personal RE workstation: Ghidra + JADX pipelines, agent-assisted static analysis of binaries and Android apps on my own hardware.",
     stack: ["Ghidra", "JADX", "Arch Linux"],
   },
   {
     name: "homelab-thinkpad/",
-    category: "Linux",
     tag: "linux · daily driver",
     status: "always tuning",
-    badge: "Daily driver",
     desc: "ThinkPad T480s on Omarchy (Arch + Hyprland): LiteLLM gateway routing local AI harnesses, Tailscale mesh, dotfiles as code.",
     stack: ["Arch", "Hyprland", "Tailscale", "LiteLLM"],
-    featured: true,
   },
 ];
 
@@ -140,180 +111,487 @@ const EXPERIENCE = [
   },
 ];
 
-const SPECS: [string, string][] = [
-  ["OS", "Arch Linux (Omarchy) x86_64"],
-  ["Host", "ThinkPad T480s · Riyadh, Saudi Arabia"],
-  ["Role", "Solution Architect @ Al Rajhi Bank"],
-  ["Kernel", "Linux — eBPF, syscalls, CPU scheduling"],
-  ["WM", "Hyprland · terminal-first workflow"],
-  ["Stack", "Java · Spring Boot · Kubernetes · OpenShift"],
-  ["Focus", "Fintech integration × low-level systems"],
-  ["Languages", "Malayalam · English · Hindi"],
-];
-
-const FACTS: [string, string][] = [
-  ["location", '"Riyadh, Saudi Arabia"'],
-  ["role", '"Solution Architect"'],
-  ["employer", '"Al Rajhi Bank"'],
-  ["os", '"Arch (Omarchy) + Hyprland"'],
-  ["editor", '"terminal-first, always"'],
-  ["research", '["eBPF", "scheduling", "syscalls"]'],
-  ["languages", '["Malayalam", "English", "Hindi"]'],
-];
-
 /* ------------------------------------------------------------------ */
-/* Pixel-block wordmark (ATHUL) + dither field                         */
+/* Animated 3D ASCII renderer (torus / cube / sphere)                  */
 /* ------------------------------------------------------------------ */
 
-const GLYPHS: Record<string, string[]> = {
-  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
-  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
-  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
-  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
-  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-};
+const CHARS = ".,-~:;=!*#$@";
+const POINT_COUNT = 11200;
 
-function PixelWordmark({ word }: { word: string }) {
-  const rows = 7;
-  const cols = word.length * 6 - 1;
-  const cells: { on: boolean; row: number }[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let i = 0; i < word.length; i++) {
-      const glyph = GLYPHS[word[i] ?? ""] ?? GLYPHS.A;
-      const line = glyph?.[r] ?? "00000";
-      for (let c = 0; c < 5; c++) cells.push({ on: line[c] === "1", row: r });
-      if (i < word.length - 1) cells.push({ on: false, row: r });
+type PointCloud = { pos: Float32Array; nor: Float32Array };
+
+const cloudCache = new Map<Shape, PointCloud>();
+
+function buildCloud(shape: Shape): PointCloud {
+  const cached = cloudCache.get(shape);
+  if (cached) return cached;
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
+    pos.push(x, y, z);
+    nor.push(nx, ny, nz);
+  };
+
+  if (shape === "torus") {
+    const R1 = 1;
+    const R2 = 2;
+    const nu = 160;
+    const nv = POINT_COUNT / nu; // 70
+    for (let i = 0; i < nu; i++) {
+      const phi = (i / nu) * Math.PI * 2;
+      const cp = Math.cos(phi);
+      const sp = Math.sin(phi);
+      for (let j = 0; j < nv; j++) {
+        const theta = (j / nv) * Math.PI * 2;
+        const ct = Math.cos(theta);
+        const st = Math.sin(theta);
+        const cx = R2 + R1 * ct;
+        push(cx * cp, cx * sp, R1 * st, ct * cp, ct * sp, st);
+      }
+    }
+  } else if (shape === "sphere") {
+    const R = 3;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < POINT_COUNT; i++) {
+      const y = 1 - (i / (POINT_COUNT - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = golden * i;
+      const x = Math.cos(theta) * r;
+      const z = Math.sin(theta) * r;
+      push(x * R, y * R, z * R, x, y, z);
+    }
+  } else if (shape === "knot") {
+    const nu = 160;
+    const nv = POINT_COUNT / nu;
+    const center = (t: number): [number, number, number] => {
+      const r = (2 + Math.cos(3 * t)) * 0.62;
+      return [r * Math.cos(2 * t), r * Math.sin(2 * t), Math.sin(3 * t) * 0.95];
+    };
+    for (let i = 0; i < nu; i++) {
+      const t = (i / nu) * Math.PI * 2;
+      const c = center(t);
+      const c2 = center(t + 0.01);
+      let tx = c2[0] - c[0];
+      let ty = c2[1] - c[1];
+      let tz = c2[2] - c[2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl; ty /= tl; tz /= tl;
+      // arbitrary perpendicular frame
+      const ax = Math.abs(tx) < 0.9 ? 1 : 0;
+      const ay = Math.abs(tx) < 0.9 ? 0 : 1;
+      let nx = ay * tz - 0 * ty;
+      let ny = 0 * tx - ax * tz;
+      let nz = ax * ty - ay * tx;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      const bx = ty * nz - tz * ny;
+      const by = tz * nx - tx * nz;
+      const bz = tx * ny - ty * nx;
+      for (let j = 0; j < nv; j++) {
+        const a = (j / nv) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const ox = (nx * ca + bx * sa) * 0.42;
+        const oy = (ny * ca + by * sa) * 0.42;
+        const oz = (nz * ca + bz * sa) * 0.42;
+        push(c[0] + ox, c[1] + oy, c[2] + oz, ox / 0.42, oy / 0.42, oz / 0.42);
+      }
+    }
+  } else if (shape === "dna") {
+    const strand = Math.floor(POINT_COUNT * 0.45);
+    const rungs = POINT_COUNT - strand * 2;
+    for (let sIdx = 0; sIdx < 2; sIdx++) {
+      const phase = sIdx * Math.PI;
+      for (let i = 0; i < strand; i++) {
+        const u = i / strand;
+        const t = u * Math.PI * 5 + phase;
+        const y = (u - 0.5) * 5.4;
+        const cxp = Math.cos(t) * 1.15;
+        const czp = Math.sin(t) * 1.15;
+        const a = i * 2.39996; // golden-angle jitter around the strand core
+        const ox = Math.cos(a) * 0.17;
+        const oz = Math.sin(a) * 0.17;
+        push(cxp + ox, y, czp + oz, Math.cos(t), 0.25, Math.sin(t));
+      }
+    }
+    for (let i = 0; i < rungs; i++) {
+      const level = Math.floor(i / 28);
+      const u = (level % 40) / 40;
+      const t = u * Math.PI * 5;
+      const y = (u - 0.5) * 5.4;
+      const f = (i % 28) / 27;
+      const x = Math.cos(t) * 1.15 * (1 - 2 * f);
+      const z = Math.sin(t) * 1.15 * (1 - 2 * f);
+      push(x, y, z, 0, 1, 0);
+    }
+  } else {
+    const S = 1.73; // bounding radius ≈ 3, matching torus/sphere
+    const g = 43;
+    for (let i = 0; i < g; i++) {
+      const u = (i / (g - 1)) * 2 - 1;
+      for (let j = 0; j < g; j++) {
+        const v = (j / (g - 1)) * 2 - 1;
+        push(u * S, v * S, S, 0, 0, 1);
+        push(u * S, v * S, -S, 0, 0, -1);
+        push(u * S, S, v * S, 0, 1, 0);
+        push(u * S, -S, v * S, 0, -1, 0);
+        push(S, u * S, v * S, 1, 0, 0);
+        push(-S, u * S, v * S, -1, 0, 0);
+      }
+    }
+    // pad to exactly POINT_COUNT so shapes can morph point-to-point
+    let k = 0;
+    while (pos.length / 3 < POINT_COUNT) {
+      push(pos[k] ?? 0, pos[k + 1] ?? 0, pos[k + 2] ?? 0, nor[k] ?? 0, nor[k + 1] ?? 0, nor[k + 2] ?? 1);
+      k += 3;
     }
   }
+
+  const cloud: PointCloud = {
+    pos: new Float32Array(pos.slice(0, POINT_COUNT * 3)),
+    nor: new Float32Array(nor.slice(0, POINT_COUNT * 3)),
+  };
+  cloudCache.set(shape, cloud);
+  return cloud;
+}
+
+const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+function Ascii3D({ shape, paused, color }: { shape: Shape; paused: boolean; color: string }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fpsRef = useRef<HTMLSpanElement>(null);
+  const tiltRef = useRef({ x: 0, z: 0, tx: 0, tz: 0 });
+  const liveRef = useRef({ shape, paused, color });
+  liveRef.current = { shape, paused, color };
+  const animRef = useRef<{
+    fromPos: Float32Array;
+    fromNor: Float32Array;
+    to: PointCloud;
+    curPos: Float32Array;
+    curNor: Float32Array;
+    morphStart: number;
+    shape: Shape;
+    camT: number;
+    last: number;
+    fpsFrames: number;
+    fpsSince: number;
+    stride: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return undefined;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return undefined;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const initial = buildCloud(liveRef.current.shape);
+    animRef.current = {
+      fromPos: new Float32Array(initial.pos),
+      fromNor: new Float32Array(initial.nor),
+      to: initial,
+      curPos: new Float32Array(initial.pos),
+      curNor: new Float32Array(initial.nor),
+      morphStart: performance.now() - 2000,
+      shape: liveRef.current.shape,
+      camT: 0,
+      last: performance.now(),
+      fpsFrames: 0,
+      fpsSince: performance.now(),
+      stride: 1,
+    };
+
+    let cols = 96;
+    let rows = 42;
+    let cssW = 320;
+    let cssH = 220;
+    let cellW = 3;
+    let cellH = 5;
+    let fontPx = 6;
+    let zbuf = new Float32Array(cols * rows);
+    let shade = new Int8Array(cols * rows);
+    let atlas: HTMLCanvasElement | null = null;
+    let atlasColor = "";
+    let spriteW = 1;
+    let spriteH = 1;
+    const buildAtlas = (color: string) => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      spriteW = Math.max(1, Math.ceil(cellW * dpr));
+      spriteH = Math.max(1, Math.ceil(cellH * dpr));
+      atlas = document.createElement("canvas");
+      atlas.width = spriteW * 10;
+      atlas.height = spriteH;
+      const actx = atlas.getContext("2d");
+      if (!actx) return;
+      actx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      actx.font = `700 ${fontPx}px "JetBrains Mono", ui-monospace, monospace`;
+      actx.textAlign = "center";
+      actx.textBaseline = "middle";
+      actx.fillStyle = color;
+      for (let b = 0; b < 10; b++) {
+        actx.globalAlpha = 0.34 + b * 0.073;
+        const ch = CHARS[Math.min(CHARS.length - 1, 1 + b)] ?? "@";
+        actx.fillText(ch, (b * spriteW) / dpr + cellW / 2, cellH / 2);
+      }
+      atlasColor = color;
+    };
+
+    const resize = () => {
+      cssW = Math.max(240, wrap.clientWidth);
+      cols = cssW < 420 ? 80 : 104;
+      rows = Math.round(cols * 0.44);
+      cellW = cssW / cols;
+      fontPx = cellW / 0.602; // JetBrains Mono advance ≈ 0.602em
+      cellH = fontPx * 0.96;
+      cssH = rows * cellH;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      zbuf = new Float32Array(cols * rows);
+      shade = new Int8Array(cols * rows);
+      buildAtlas(liveRef.current.color);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(wrap);
+
+    let visible = true;
+    const io = new IntersectionObserver(
+      (entries) => {
+        visible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.03 },
+    );
+    io.observe(wrap);
+
+    let raf = 0;
+    const frame = (nowMs: number) => {
+      raf = requestAnimationFrame(frame);
+      const anim = animRef.current;
+      if (!anim || !visible || document.hidden) {
+        if (anim) anim.last = nowMs;
+        return;
+      }
+      const dt = Math.min(0.05, (nowMs - anim.last) / 1000);
+      anim.last = nowMs;
+      const live = liveRef.current;
+
+      // shape morph: ease point cloud from current pose to the new shape
+      if (live.shape !== anim.shape) {
+        anim.fromPos.set(anim.curPos);
+        anim.fromNor.set(anim.curNor);
+        anim.to = buildCloud(live.shape);
+        anim.shape = live.shape;
+        anim.morphStart = reduced ? nowMs - 2000 : nowMs;
+      }
+      const morphT = Math.min(1, (nowMs - anim.morphStart) / 1400);
+      const ease = smootherstep(morphT);
+      const { curPos, curNor, fromPos, fromNor } = anim;
+      const toPos = anim.to.pos;
+      const toNor = anim.to.nor;
+      if (morphT < 1) {
+        for (let i = 0; i < curPos.length; i++) {
+          const a = fromPos[i] ?? 0;
+          curPos[i] = a + ((toPos[i] ?? 0) - a) * ease;
+          const b = fromNor[i] ?? 0;
+          curNor[i] = b + ((toNor[i] ?? 0) - b) * ease;
+        }
+      } else if (curPos !== toPos) {
+        curPos.set(toPos);
+        curNor.set(toNor);
+      }
+
+      // cinematic camera: slow orbit + pitch sway + dolly breathing + roll,
+      // all delta-time driven so 60Hz and 120Hz displays move identically
+      if (!live.paused && !reduced) anim.camT += dt;
+      const t = anim.camT;
+      const tilt = tiltRef.current;
+      const damp = 1 - Math.exp(-dt * 3.2);
+      tilt.x += (tilt.tx - tilt.x) * damp;
+      tilt.z += (tilt.tz - tilt.z) * damp;
+
+      const yaw = t * 0.42 + tilt.z;
+      const pitch = 0.85 + Math.sin(t * 0.21) * 0.38 + tilt.x;
+      const roll = Math.sin(t * 0.16) * 0.07;
+      const dist = 5.35 + Math.sin(t * 0.3) * 0.5; // dolly in / out
+      const driftX = Math.sin(t * 0.13) * cols * 0.02;
+      const driftY = Math.cos(t * 0.17) * rows * 0.03;
+
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const cx = Math.cos(pitch);
+      const sx = Math.sin(pitch);
+      const cr = Math.cos(roll);
+      const sr = Math.sin(roll);
+      const scale = cols * 0.64;
+      const cxp = cols / 2 + driftX;
+      const cyp = rows / 2 + driftY;
+
+      zbuf.fill(0);
+      shade.fill(-1);
+      for (let i = 0; i < POINT_COUNT; i += anim.stride) {
+        const o = i * 3;
+        const x = curPos[o] ?? 0;
+        const y = curPos[o + 1] ?? 0;
+        const z = curPos[o + 2] ?? 0;
+        // yaw (Y), then pitch (X), then roll (Z)
+        const x1 = x * cy + z * sy;
+        const z1 = -x * sy + z * cy;
+        const y2 = y * cx - z1 * sx;
+        const z2 = y * sx + z1 * cx;
+        const x3 = x1 * cr - y2 * sr;
+        const y3 = x1 * sr + y2 * cr;
+        const zz = z2 + dist;
+        if (zz <= 0.5) continue;
+        const ooz = 1 / zz;
+        const xp = Math.floor(cxp + x3 * ooz * scale);
+        const yp = Math.floor(cyp - y3 * ooz * scale * 0.6);
+        if (xp < 0 || xp >= cols || yp < 0 || yp >= rows) continue;
+        const idx = xp + yp * cols;
+        if (ooz <= (zbuf[idx] ?? 0)) continue;
+        // rotate the normal the same way for lighting
+        const nx = curNor[o] ?? 0;
+        const ny = curNor[o + 1] ?? 0;
+        const nz = curNor[o + 2] ?? 0;
+        const nx1 = nx * cy + nz * sy;
+        const nz1 = -nx * sy + nz * cy;
+        const ny2 = ny * cx - nz1 * sx;
+        const nz2 = ny * sx + nz1 * cx;
+        const lum = nx1 * -0.45 + ny2 * 0.72 + nz2 * -0.53;
+        const depth = Math.max(0, Math.min(1, (ooz - 0.12) * 4));
+        const s = Math.max(0, Math.min(9, Math.floor((((lum + 1) / 2) * 0.78 + depth * 0.22) * 10)));
+        zbuf[idx] = ooz;
+        shade[idx] = s;
+      }
+
+      // draw: pre-rendered glyph sprites, single pass — no per-cell fillText,
+      // no shadow/blur, so glyphs stay razor sharp at high FPS
+      if (!atlas || atlasColor !== live.color) buildAtlas(live.color);
+      ctx.clearRect(0, 0, cssW, cssH);
+      if (atlas) {
+        for (let r = 0; r < rows; r++) {
+          const base = r * cols;
+          const dy = r * cellH;
+          for (let c = 0; c < cols; c++) {
+            const b = shade[base + c] ?? -1;
+            if (b >= 0) {
+              ctx.drawImage(atlas, b * spriteW, 0, spriteW, spriteH, c * cellW, dy, cellW, cellH);
+            }
+          }
+        }
+      }
+
+      // live FPS readout
+      anim.fpsFrames += 1;
+      if (nowMs - anim.fpsSince >= 500) {
+        const fps = Math.round((anim.fpsFrames * 1000) / (nowMs - anim.fpsSince));
+        if (fpsRef.current) {
+          fpsRef.current.textContent = `${fps} FPS · ${cols}×${rows} ASCII`;
+        }
+        // adaptive density: shed points before shedding frames
+        if (fps < 54 && anim.stride < 6) anim.stride += 1;
+        else if (fps > 59 && anim.stride > 1) anim.stride -= 1;
+        anim.fpsFrames = 0;
+        anim.fpsSince = nowMs;
+      }
+    };
+    raf = requestAnimationFrame(frame);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+    };
+  }, []);
+
   return (
     <div
+      ref={wrapRef}
       role="img"
-      aria-label={word}
-      className="mx-auto grid w-full max-w-[880px]"
-      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: "clamp(1px, 0.35vw, 4px)" }}
+      aria-label={`Animated 3D ASCII ${shape} with cinematic camera movement. Move your pointer over it to tilt.`}
+      className="relative select-none touch-pan-y"
+      onPointerMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        tiltRef.current.tx = ((e.clientY - r.top) / r.height - 0.5) * 1.1;
+        tiltRef.current.tz = ((e.clientX - r.left) / r.width - 0.5) * 1.6;
+      }}
+      onPointerLeave={() => {
+        tiltRef.current.tx = 0;
+        tiltRef.current.tz = 0;
+      }}
     >
-      {cells.map((cell, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className="aspect-square w-full"
-          style={
-            cell.on
-              ? {
-                  background: `color-mix(in srgb, var(--accent) ${100 - cell.row * 11}%, ${
-                    cell.row < 3 ? "white" : "black"
-                  } ${cell.row < 3 ? 38 - cell.row * 12 : (cell.row - 2) * 13}%)`,
-                }
-              : { background: "transparent" }
-          }
-        />
-      ))}
+      <canvas ref={canvasRef} aria-hidden="true" className="block w-full" />
+      <span
+        ref={fpsRef}
+        aria-hidden="true"
+        className="absolute right-1 top-0 rounded border border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_72%,transparent)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]"
+      >
+        — FPS
+      </span>
     </div>
   );
 }
 
-function DitherField() {
-  const dots = useMemo(() => {
-    let seed = 42;
-    const rand = () => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed / 2147483648;
-    };
-    return Array.from({ length: 90 }, () => ({
-      left: rand() * 100,
-      top: rand() * 100,
-      size: rand() > 0.85 ? 5 : 3,
-      opacity: 0.12 + rand() * 0.4,
-    }));
-  }, []);
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      {dots.map((d, i) => (
-        <span
-          key={i}
-          className="absolute"
-          style={{
-            left: `${d.left}%`,
-            top: `${d.top}%`,
-            width: d.size,
-            height: d.size,
-            background: "var(--accent)",
-            opacity: d.opacity,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
+/* ------------------------------------------------------------------ */
+/* Matrix rain overlay                                                 */
+/* ------------------------------------------------------------------ */
 
-/* Scramble/decode subtitle, plugins-style. Static text is always in the
-   DOM for screen readers; animation is decorative and reduced-motion safe. */
-function ScrambleLine({ text }: { text: string }) {
-  const [display, setDisplay] = useState(text);
+function MatrixRain({ color }: { color: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const chars = "!<>-_\\/[]{}—=+*^?#01";
-    let frame = 0;
-    const total = 28;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+    const glyphs = "アィウェオカキクケコサシスセソ0123456789<>/\\|=+*eBPF";
+    let w = (canvas.width = window.innerWidth);
+    let h = (canvas.height = window.innerHeight);
+    const font = 15;
+    let cols = Math.floor(w / font);
+    let drops = Array.from({ length: cols }, () => Math.random() * -60);
+    const onResize = () => {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      cols = Math.floor(w / font);
+      drops = Array.from({ length: cols }, () => Math.random() * -60);
+    };
+    window.addEventListener("resize", onResize);
     const id = window.setInterval(() => {
-      frame++;
-      const resolved = Math.floor((frame / total) * text.length);
-      setDisplay(
-        text
-          .split("")
-          .map((ch, i) =>
-            ch === " " || i < resolved ? ch : chars[Math.floor(Math.random() * chars.length)],
-          )
-          .join(""),
-      );
-      if (frame >= total) {
-        setDisplay(text);
-        window.clearInterval(id);
+      ctx.fillStyle = "rgba(0,0,0,0.08)";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = color;
+      ctx.font = `${font}px monospace`;
+      for (let i = 0; i < cols; i++) {
+        const ch = glyphs[Math.floor(Math.random() * glyphs.length)] ?? "0";
+        ctx.fillText(ch, i * font, (drops[i] ?? 0) * font);
+        if ((drops[i] ?? 0) * font > h && Math.random() > 0.976) drops[i] = 0;
+        drops[i] = (drops[i] ?? 0) + 1;
       }
-    }, 36);
-    return () => window.clearInterval(id);
-  }, [text]);
+    }, 50);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [color]);
   return (
-    <p className="micro-label text-[var(--accent)]">
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">{display}</span>
-    </p>
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 opacity-25"
+    />
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Small building blocks                                               */
+/* Hooks                                                               */
 /* ------------------------------------------------------------------ */
 
-function SectionHead({ label, title, right }: { label: string; title: string; right?: string }) {
-  return (
-    <div className="mb-5 border-b border-[var(--border)] pb-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="micro-label text-[var(--accent)]">{label}</p>
-        {right ? <p className="micro-label text-[var(--dim)]">{right}</p> : null}
-      </div>
-      <h2 className="mt-2 text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl">{title}</h2>
-    </div>
-  );
-}
-
-function Badge({ children }: { children: string }) {
-  return (
-    <span className="micro-label border border-[var(--accent-dim)] px-1.5 py-0.5 text-[var(--accent)]">
-      {children}
-    </span>
-  );
-}
-
-function Chip({ children }: { children: string }) {
-  return (
-    <span className="border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--dim)]">
-      {children}
-    </span>
-  );
-}
-
-function useNow(intervalMs: number) {
+function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), intervalMs);
@@ -322,129 +600,195 @@ function useNow(intervalMs: number) {
   return now;
 }
 
-function RiyadhClock() {
-  const now = useNow(1000);
-  const time = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Riyadh",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(now);
-  return <span>{time} AST · Riyadh</span>;
+function useTypewriter(lines: string[]) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setText(lines[0] ?? "");
+      return undefined;
+    }
+    let line = 0;
+    let ch = 0;
+    let deleting = false;
+    let timer = 0;
+    const step = () => {
+      if (document.hidden) {
+        timer = window.setTimeout(step, 1000);
+        return;
+      }
+      const current = lines[line % lines.length] ?? "";
+      if (!deleting) {
+        ch += 1;
+        setText(current.slice(0, ch));
+        if (ch >= current.length) {
+          deleting = true;
+          timer = window.setTimeout(step, 2100);
+          return;
+        }
+        timer = window.setTimeout(step, 42);
+      } else {
+        ch -= 1;
+        setText(current.slice(0, ch));
+        if (ch <= 0) {
+          deleting = false;
+          line += 1;
+          timer = window.setTimeout(step, 320);
+          return;
+        }
+        timer = window.setTimeout(step, 18);
+      }
+    };
+    timer = window.setTimeout(step, 350);
+    return () => window.clearTimeout(timer);
+  }, [lines]);
+  return text;
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* Project registry card                                               */
-/* ------------------------------------------------------------------ */
-
-function ProjectCard({
-  project,
-  rank,
-  featured = false,
-}: {
-  project: Project;
-  rank: number;
-  featured?: boolean;
-}) {
-  const [copied, setCopied] = useState(false);
-  const slug = project.name.replace(/\/$/, "");
-  return (
-    <article
-      className={`flex flex-col border border-[var(--border)] bg-[var(--surface)] p-4 ${
-        featured ? "w-[300px] shrink-0 snap-start sm:w-[340px]" : ""
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="micro-label text-[var(--dim)]">
-          #{String(rank).padStart(3, "0")} · {project.category}
-        </p>
-        <Badge>{project.badge}</Badge>
-      </div>
-      <h3 className="mt-3 break-words text-[17px] font-bold leading-snug text-[var(--text)]">
-        {project.name}
-      </h3>
-      <p className="mt-1 text-[13px] text-[var(--dim)]">
-        by <span className="text-[var(--body)]">@thesyntaxmind</span> · {project.tag}
-      </p>
-      <p className="mt-2 line-clamp-3 text-[13px] leading-5 text-[var(--body)]">{project.desc}</p>
-      <div className="mt-3 space-y-1">
-        <p className="micro-label text-[var(--dim)]">
-          Status <span className="text-[var(--accent)]">{project.status}</span>
-        </p>
-        <p className="micro-label text-[var(--dim)]">
-          Stack {project.stack.length} tools · Listed by @thesyntaxmind
-        </p>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {project.stack.map((t) => (
-          <Chip key={t}>{t}</Chip>
-        ))}
-      </div>
-      <button
-        type="button"
-        aria-label={`Copy project slug ${slug}`}
-        onClick={async () => {
-          if (await copyText(slug)) {
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-          }
-        }}
-        className="mt-4 w-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-left text-[12px] text-[var(--body)] transition-colors hover:border-[var(--accent-dim)] hover:text-[var(--accent)]"
-      >
-        {copied ? "copied ✓" : `⧉ copy slug — ${slug}`}
-      </button>
-    </article>
-  );
+function formatUptime(ms: number) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  if (h > 0) return `${h}h ${m % 60}m ${s % 60}s`;
+  if (m > 0) return `${m}m ${s % 60}s`;
+  return `${s}s`;
 }
 
 /* ------------------------------------------------------------------ */
-/* Terminal                                                            */
+/* App                                                                 */
 /* ------------------------------------------------------------------ */
 
-type TermLine = { id: number; kind: "cmd" | "out" | "err"; text: string };
+type TermLine = { id: number; kind: "cmd" | "out" | "err" | "sys"; text: string };
+
+const COMMANDS = [
+  "help", "whoami", "skills", "projects", "experience", "education", "hulk", "spider", "smash", "thwip", "code",
+  "contact", "links", "fastfetch", "neofetch", "ls", "cat", "clear",
+  "date", "echo", "theme", "shape", "matrix", "open", "hire", "sudo",
+  "uname", "pwd", "history", "ping", "coffee", "exit",
+];
+
+const HELP = `available commands:
+  whoami        who is Athul?
+  skills        skill bars, terminal edition
+  projects      ls ~/projects
+  experience    git log of a career
+  education     degrees
+  contact       links (github / linkedin / x / reddit)
+  fastfetch     back to the top panel
+  theme <name>  green | amber | cyan | magenta
+  shape <name>  torus | knot | dna | cube | sphere
+  matrix        toggle the rain
+  open <site>   github | linkedin | x | reddit
+  hire          the important one
+  hulk/spider   summon the resident character
+  smash/thwip   you know what to do
+  code          open the GitHub code URL
+  clear         wipe the scrollback
+  ...plus ls, cat, date, echo, uname, ping, coffee, exit
+tip: ↑/↓ history · Tab completes · click a chip below`;
+
 let lineId = 0;
 const mkLine = (kind: TermLine["kind"], text: string): TermLine => ({ id: ++lineId, kind, text });
 
-const HELP = [
-  "whoami        who is Athul?",
-  "projects      list the registry",
-  "skills        skill areas",
-  "experience    career log",
-  "contact       links",
-  "theme <name>  hackerman|tokyo-night|gruvbox|catppuccin",
-  "open <site>   github|linkedin|x|reddit",
-  "date          Riyadh time",
-  "clear         clear the terminal",
-].join("\n");
+export function App() {
+  const [theme, setTheme] = useState<Theme>("green");
+  const [shape, setShape] = useState<Shape>("torus");
+  const [paused, setPaused] = useState(false);
+  const [matrix, setMatrix] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [character, setCharacter] = useState<Character>("hulk");
+  const [actionTick, setActionTick] = useState(0);
+  const [shaking, setShaking] = useState(false);
+  const [activeSection, setActiveSection] = useState("fastfetch");
+  const [bootStep, setBootStep] = useState(0);
+  const startedAt = useRef(Date.now());
 
-function Terminal({ onTheme }: { onTheme: (t: ThemeId) => void }) {
+
   const [lines, setLines] = useState<TermLine[]>([
-    mkLine("out", "thesyntaxmind registry shell — type `help` to list commands."),
+    mkLine("sys", "athul-os 6.12 (portfolio edition) — tty1"),
+    mkLine("out", "Welcome. This whole page is a terminal — type `help`, or tap a command chip."),
   ]);
   const [input, setInput] = useState("");
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [history, setHistory] = useState<string[]>([]);
+  const [histIdx, setHistIdx] = useState(-1);
+  const termScrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const el = scrollRef.current;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setBootStep(4);
+      return undefined;
+    }
+    const id = window.setInterval(() => {
+      setBootStep((s) => {
+        if (s >= 4) {
+          window.clearInterval(id);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 260);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const el = termScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [lines]);
 
-  const run = (raw: string) => {
+  // Cinematic section entrances, with a safety reveal so nothing stays hidden
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>(".reveal"));
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) {
+            e.target.classList.add("in");
+            io.unobserve(e.target);
+          }
+        }
+      },
+      { threshold: 0.06, rootMargin: "0px 0px -6% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    const safety = window.setTimeout(() => els.forEach((el) => el.classList.add("in")), 4000);
+    const sectionIo = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) setActiveSection(e.target.id);
+        }
+      },
+      { rootMargin: "-38% 0px -52% 0px" },
+    );
+    document.querySelectorAll("section[id]").forEach((el) => sectionIo.observe(el));
+    return () => {
+      io.disconnect();
+      sectionIo.disconnect();
+      window.clearTimeout(safety);
+    };
+  }, []);
+
+
+  const scrollTo = (id: string) =>
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const copyLink = async (id: string, url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(id);
+      window.setTimeout(() => setCopied(null), 1800);
+    } catch {
+      setCopied(null);
+    }
+  };
+
+  const runCommand = (raw: string) => {
     const trimmed = raw.trim();
     const [cmdRaw = "", ...rest] = trimmed.split(/\s+/);
     const cmd = cmdRaw.toLowerCase();
     const arg = (rest[0] ?? "").toLowerCase();
     const out: TermLine[] = [mkLine("cmd", trimmed)];
+
     const push = (text: string, kind: TermLine["kind"] = "out") => out.push(mkLine(kind, text));
 
     switch (cmd) {
@@ -458,29 +802,82 @@ function Terminal({ onTheme }: { onTheme: (t: ThemeId) => void }) {
         push(
           "Athul P Sudheer — Solution Architect at Al Rajhi Bank, Riyadh.\nBy day: corporate & treasury integrations, payment rails (IPS/SARIE), ESB/B2B.\nBy night: Linux kernel, eBPF tracing, CPU scheduling, reverse engineering.\nMCA, University of Kerala. Malayalam · English · Hindi.",
         );
+        scrollTo("whoami");
+        break;
+      case "skills":
+        push(
+          SKILLS.map(
+            (s) =>
+              `${s.name.padEnd(34)} ${"█".repeat(Math.round(s.level / 5))}${"░".repeat(20 - Math.round(s.level / 5))} ${s.level}%`,
+          ).join("\n"),
+        );
+        scrollTo("skills");
         break;
       case "projects":
         push(PROJECTS.map((p) => `${p.name.padEnd(30)} ${p.tag} — ${p.status}`).join("\n"));
-        break;
-      case "skills":
-        push(SKILLS.map((s) => `${s.name} — ${s.note}`).join("\n"));
+        scrollTo("projects");
         break;
       case "experience":
       case "work":
         push(EXPERIENCE.map((e) => `* ${e.when.padEnd(10)} ${e.title}`).join("\n"));
+        scrollTo("experience");
+        break;
+      case "education":
+        push("MCA 2020–2022 · University of Kerala · First Class with Distinction\nBCA 2017–2020 · University of Kerala");
         break;
       case "contact":
       case "links":
         push(LINKS.map((l) => `${l.label.padEnd(10)} ${l.handle}  ${l.url}`).join("\n"));
+        scrollTo("contact");
         break;
-      case "theme": {
-        const match = THEMES.find((t) => t.id === arg || t.id.startsWith(arg));
-        if (match && arg) {
-          onTheme(match.id);
-          push(`theme → ${match.label}. Whole page recolored.`);
-        } else push("usage: theme hackerman|tokyo-night|gruvbox|catppuccin", "err");
+      case "fastfetch":
+      case "neofetch":
+        push("athul@riyadh — see the panel at the top ↑ (it's live, try tilting the torus)");
+        scrollTo("fastfetch");
+        break;
+      case "ls":
+        push("about.txt  skills/  projects/  experience.log  contact.md  .secrets (nice try)");
+        break;
+      case "cat":
+        if (arg === "about.txt") push("Solution Architect. Linux person. Fintech by day, kernel by night.");
+        else if (arg === "contact.md") push(LINKS.map((l) => `- ${l.label}: ${l.url}`).join("\n"));
+        else if (arg === ".secrets") push("cat: .secrets: Permission denied. The eBPF tracer saw that.", "err");
+        else push(`cat: ${arg || "(nothing)"}: No such file. Try: cat about.txt`, "err");
+        break;
+      case "clear":
+        setLines([]);
+        return;
+      case "date": {
+        const d = new Date();
+        const date = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Riyadh", weekday: "short", day: "2-digit", month: "short", year: "numeric",
+        }).format(d);
+        const time = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Riyadh", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+        }).format(d);
+        push(`${date} · ${time} AST (Asia/Riyadh)`);
         break;
       }
+      case "echo":
+        push(rest.join(" ") || "");
+        break;
+      case "theme":
+        if (arg === "green" || arg === "amber" || arg === "cyan" || arg === "magenta") {
+          setTheme(arg);
+          push(`phosphor → ${arg}. CRT recalibrated.`);
+        } else push("usage: theme green|amber|cyan|magenta", "err");
+        break;
+      case "shape":
+        if (arg === "torus" || arg === "cube" || arg === "sphere" || arg === "knot" || arg === "dna") {
+          setShape(arg);
+          push(`3D ASCII → ${arg}. Scroll up and tilt it.`);
+          scrollTo("fastfetch");
+        } else push("usage: shape torus|knot|dna|cube|sphere", "err");
+        break;
+      case "matrix":
+        setMatrix((m) => !m);
+        push(matrix ? "matrix rain: off. Back to reality." : "matrix rain: on. Wake up, Neo… (run `matrix` again to stop)");
+        break;
       case "open": {
         const link = LINKS.find((l) => l.id === arg);
         if (link) {
@@ -489,624 +886,732 @@ function Terminal({ onTheme }: { onTheme: (t: ThemeId) => void }) {
         } else push("usage: open github|linkedin|x|reddit", "err");
         break;
       }
-      case "date": {
-        const d = new Date();
+      case "hire":
         push(
-          `${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", weekday: "short", day: "2-digit", month: "short", year: "numeric" }).format(d)} · ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(d)} AST (Asia/Riyadh)`,
+          "✓ sudo hire-athul: permission granted.\nFastest route: LinkedIn DM or GitHub — links in the contact section below.",
         );
-        break;
-      }
-      case "ls":
-        push("about.txt  skills/  projects/  experience.log  contact.md");
-        break;
-      case "echo":
-        push(rest.join(" "));
+        scrollTo("contact");
         break;
       case "sudo":
         if (rest.join(" ").toLowerCase().includes("hire")) {
-          push("✓ [sudo] permission granted. See the contact section below.");
-          document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
+          push("✓ [sudo] password for visitor: ******** — accepted. See contact section ↓");
+          scrollTo("contact");
         } else push("visitor is not in the sudoers file. This incident will be reported to the eBPF tracer.", "err");
         break;
       case "uname":
-        push("Linux thesyntaxmind 6.12.0-portfolio x86_64 GNU/Linux");
+        push("Linux athul-riyadh 6.12.0-portfolio #1 SMP PREEMPT x86_64 GNU/Linux");
         break;
       case "pwd":
         push("/home/athul/portfolio");
         break;
-      case "clear":
-        setLines([]);
-        return;
+      case "history":
+        push(history.length ? history.map((h, i) => `  ${i + 1}  ${h}`).join("\n") : "(empty)");
+        break;
+      case "ping":
+        push("PING riyadh: 64 bytes · time=0.42ms · TTL=64 — he's reachable. Try `contact`.");
+        break;
+      case "hulk":
+        setCharacter("hulk");
+        setActionTick((n) => n + 1);
+        push("HULK IS HERE. HULK LIVES IN THIS PORTFOLIO NOW. TAP HIM.");
+        break;
+      case "spider":
+      case "spiderman":
+        setCharacter("spider");
+        setActionTick((n) => n + 1);
+        push("Spider-sense tingling… he's hanging around the corner. Tap him.");
+        break;
+      case "smash":
+        setCharacter("hulk");
+        setActionTick((n) => n + 1);
+        setShaking(true);
+        window.setTimeout(() => setShaking(false), 360);
+        push("💥 HULK SMASH! (bugs fear this portfolio)");
+        break;
+      case "thwip":
+        setCharacter("spider");
+        setActionTick((n) => n + 1);
+        push("THWIP! Web deployed. No bugs escaped.");
+        break;
+      case "code":
+      case "url":
+      case "github":
+        push("code → https://github.com/thesyntaxmind  (opening…)");
+        window.open("https://github.com/thesyntaxmind", "_blank", "noopener,noreferrer");
+        break;
+      case "coffee":
+        push("☕ brewing… error: coffee.service is masked. Tea, then. (karak, obviously)");
+        break;
+      case "exit":
+      case "logout":
+        push("logout: there is no exit. Only scroll. (Or close the tab — no hard feelings.)");
+        break;
+      case "rm":
+        push("rm: permission denied. This portfolio has immutable attributes (chattr +i).", "err");
+        break;
+      case "cd":
+        push("cd: you're already home. ~/portfolio is where the good stuff is.");
+        break;
       default:
         push(`bash: ${cmd}: command not found — type \`help\``, "err");
     }
-    setLines((prev) => [...prev.slice(-80), ...out]);
+
+    setLines((prev) => [...prev.slice(-120), ...out]);
+    if (trimmed) setHistory((prev) => [...prev, trimmed]);
+    setHistIdx(-1);
   };
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    run(input);
+    runCommand(input);
     setInput("");
   };
 
-  return (
-    <div className="border border-[var(--border)] bg-[var(--surface)]">
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2">
-        <p className="micro-label text-[var(--dim)]">visitor@thesyntaxmind: ~/portfolio</p>
-        <p className="micro-label hidden text-[var(--dim)] sm:block">Interactive</p>
-      </div>
-      <div
-        ref={scrollRef}
-        className="h-64 overflow-y-auto px-4 py-3 text-[13px] leading-6"
-        aria-live="polite"
-        aria-label="Terminal output"
-      >
-        {lines.map((l) => (
-          <p key={l.id} className="whitespace-pre-wrap break-words">
-            {l.kind === "cmd" ? (
-              <>
-                <span className="font-bold text-[var(--accent)]">visitor@thesyntaxmind</span>
-                <span className="text-[var(--dim)]">:~/portfolio$ </span>
-                <span className="text-[var(--text)]">{l.text}</span>
-              </>
-            ) : (
-              <span className={l.kind === "err" ? "text-[#ff7a7a]" : "text-[var(--body)]"}>{l.text}</span>
-            )}
-          </p>
-        ))}
-      </div>
-      <form onSubmit={onSubmit} className="flex items-center gap-2 border-t border-[var(--border)] px-4 py-2.5">
-        <label htmlFor="terminal-input" className="shrink-0 text-[13px] font-bold text-[var(--accent)]">
-          $
-        </label>
-        <input
-          id="terminal-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="type `help` and press enter"
-          aria-label="Terminal command input"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text)] placeholder:text-[var(--dim)] focus:outline-none"
-        />
-        <span aria-hidden="true" className="cursor-blink shrink-0 text-[var(--accent)]">▋</span>
-      </form>
-      <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] px-4 py-3">
-        {["help", "whoami", "projects", "skills", "contact", "theme tokyo-night", "clear"].map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-label={`Run terminal command ${c}`}
-            onClick={() => run(c)}
-            className="border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--dim)] transition-colors hover:border-[var(--accent-dim)] hover:text-[var(--accent)]"
-          >
-            $ {c}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* App                                                                 */
-/* ------------------------------------------------------------------ */
-
-export function App() {
-  const [theme, setTheme] = useState<ThemeId>("hackerman");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("ALL");
-  const [sort, setSort] = useState<"registry" | "name">("registry");
-  const [marqueePaused, setMarqueePaused] = useState(false);
-  const [copiedLink, setCopiedLink] = useState<string | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        document.getElementById("projects")?.scrollIntoView({ behavior: "smooth" });
-        window.setTimeout(() => searchRef.current?.focus(), 350);
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!history.length) return;
+      const idx = histIdx === -1 ? history.length - 1 : Math.max(0, histIdx - 1);
+      setHistIdx(idx);
+      setInput(history[idx] ?? "");
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (histIdx === -1) return;
+      const idx = histIdx + 1;
+      if (idx >= history.length) {
+        setHistIdx(-1);
+        setInput("");
+      } else {
+        setHistIdx(idx);
+        setInput(history[idx] ?? "");
       }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      const partial = input.trim().toLowerCase();
+      if (!partial) return;
+      const match = COMMANDS.find((c) => c.startsWith(partial));
+      if (match) setInput(match);
+    }
+  };
 
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of PROJECTS) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
-    return [
-      { name: "ALL", count: PROJECTS.length },
-      ...[...counts.entries()].map(([name, count]) => ({ name: name.toUpperCase(), count })),
-    ];
-  }, []);
-
-  const visibleProjects = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = PROJECTS.filter((p) => {
-      const inCategory = category === "ALL" || p.category.toUpperCase() === category;
-      const inQuery =
-        !q ||
-        [p.name, p.desc, p.tag, p.category, p.status, ...p.stack]
-          .join(" ")
-          .toLowerCase()
-          .includes(q);
-      return inCategory && inQuery;
-    });
-    return sort === "name"
-      ? [...filtered].sort((a, b) => a.name.localeCompare(b.name))
-      : filtered;
-  }, [query, category, sort]);
-
-  const featured = PROJECTS.filter((p) => p.featured);
-  const scrollTo = (id: string) =>
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-
-  const nav: [string, string, boolean][] = [
-    ["projects", "Projects", true],
-    ["skills", "Skills", false],
-    ["experience", "Experience", false],
-    ["terminal", "Terminal", true],
-    ["contact", "Contact", true],
+  const bootLines = [
+    "[  OK  ] Reached target portfolio.target",
+    "[  OK  ] Mounted /home/athul/projects",
+    "[  OK  ] Started eBPF tracer (sched-provenance)",
+    "[  OK  ] fastfetch.service — rendering ASCII…",
   ];
 
+  const specs: [string, string][] = [
+    ["OS", "Arch Linux (Omarchy) x86_64"],
+    ["Host", "ThinkPad T480s · Riyadh, Saudi Arabia"],
+    ["Role", "Solution Architect @ Al Rajhi Bank"],
+    ["Kernel", "Linux — eBPF, syscalls, CPU scheduling"],
+    ["WM", "Hyprland · terminal-first workflow"],
+    ["Stack", "Java · Spring Boot · Kubernetes · OpenShift"],
+    ["Focus", "Fintech integration × low-level systems"],
+    ["Languages", "Malayalam · English · Hindi"],
+  ];
+
+  const nav = [
+    ["fastfetch", "fastfetch"],
+    ["whoami", "whoami"],
+    ["skills", "skills"],
+    ["projects", "projects"],
+    ["experience", "experience"],
+    ["terminal", "terminal"],
+    ["contact", "contact"],
+  ] as const;
+
+  const quips: Record<Character, Record<string, string>> = {
+    hulk: {
+      fastfetch: "HULK CHECK SPECS. STRONG MACHINE.",
+      whoami: "ATHUL STRONGEST ARCHITECT.",
+      skills: "SKILLS BIG. HULK APPROVE.",
+      projects: "HULK SMASH BUGS HERE.",
+      experience: "ATHUL FIGHT MANY SYSTEMS.",
+      terminal: "TYPE HELP. HULK WAIT.",
+      contact: "HIRE ATHUL. NOW.",
+    },
+    spider: {
+      fastfetch: "Nice rig. Web-slinger approved.",
+      whoami: "Your friendly neighbourhood architect.",
+      skills: "Spider-sense says: hire him.",
+      projects: "I webbed these bugs already.",
+      experience: "With great power… great uptime.",
+      terminal: "Type help — I'll watch.",
+      contact: "Thwip him a message!",
+    },
+  };
+
   return (
-    <div
-      data-theme={theme}
-      className="theme-root min-h-screen bg-[var(--bg)] text-[var(--body)]"
-    >
-      {/* ---------- slim solid header ---------- */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)] pt-safe">
-        <div className="mx-auto flex h-12 max-w-[1100px] items-center justify-between gap-3 px-4">
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            aria-label="Back to top — thesyntaxmind portfolio"
-            className="flex min-w-0 items-center gap-2 text-left"
-          >
-            <span aria-hidden="true" className="grid shrink-0 grid-cols-3 gap-[2px]">
-              {[1, 0, 1, 0, 1, 0, 1, 0, 1].map((on, i) => (
-                <span
-                  key={i}
-                  className="h-[5px] w-[5px]"
-                  style={{ background: on ? "var(--accent)" : "transparent" }}
-                />
-              ))}
-            </span>
-            <span className="truncate text-[13px] font-bold tracking-wider">
-              <span className="text-[var(--accent)]">THESYNTAXMIND</span>{" "}
-              <span className="hidden text-[var(--text)] min-[420px]:inline">PORTFOLIO</span>
-            </span>
-          </button>
-          <nav aria-label="Sections" className="flex shrink-0 items-center gap-3 sm:gap-5">
-            {nav.map(([id, label, always]) => (
+    <div className={`crt crt-flicker min-h-screen bg-[var(--bg)] text-[var(--text)] ${theme !== "green" ? `theme-${theme}` : ""} ${shaking ? "page-shake" : ""}`}>
+      <FxLayer />
+      <Companion
+        character={character}
+        quip={quips[character][activeSection] ?? quips[character].fastfetch ?? ""}
+        actionTick={actionTick}
+        onToggle={() => setCharacter((c) => (c === "hulk" ? "spider" : "hulk"))}
+        onAction={(c) => {
+          if (c === "hulk") {
+            setShaking(true);
+            window.setTimeout(() => setShaking(false), 360);
+          }
+        }}
+      />
+      {matrix && <MatrixRain color={THEME_COLORS[theme]} />}
+
+      {/* ---------- window chrome / nav ---------- */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 pt-safe sm:gap-3 sm:py-2.5">
+          <span className="flex shrink-0 gap-1.5" aria-hidden="true">
+            <span className="h-3 w-3 rounded-full bg-[#f87171]" />
+            <span className="h-3 w-3 rounded-full bg-[#fbbf24]" />
+            <span className="h-3 w-3 rounded-full bg-[#4ade80]" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm lg:flex-none">
+            <span className="font-bold text-[var(--accent)]">athul@riyadh</span>
+            <span className="hidden text-[var(--dim)] min-[420px]:inline">: ~/portfolio</span>
+            <span className="hidden text-[var(--dim)] xl:inline"> — zsh</span>
+          </span>
+          <nav aria-label="Sections" className="ml-auto hidden items-center gap-1 lg:flex">
+            {nav.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => scrollTo(id)}
-                aria-label={`Go to ${label} section`}
-                className={`micro-label text-[var(--dim)] transition-colors hover:text-[var(--accent)] ${
-                  always ? "" : "hidden md:inline"
-                }`}
+                data-active={activeSection === id}
+                className={`navlink rounded px-2 py-1 text-sm transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--accent)] ${activeSection === id ? "font-bold text-[var(--accent)]" : "text-[var(--dim)]"}`}
               >
-                {label}
+                ./{label}
               </button>
             ))}
           </nav>
+          <div className="flex shrink-0 items-center gap-1 lg:ml-2" role="group" aria-label="Terminal colour theme">
+            {(Object.keys(THEME_COLORS) as Theme[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-label={`${t} phosphor theme`}
+                aria-pressed={theme === t}
+                onClick={() => setTheme(t)}
+                className={`h-6 w-6 shrink-0 rounded-full border-2 transition-transform hover:scale-110 sm:h-8 sm:w-8 ${theme === t ? "border-[var(--text)]" : "border-transparent"}`}
+                style={{ backgroundColor: THEME_COLORS[t] }}
+              />
+            ))}
+          </div>
         </div>
+        <nav aria-label="Sections" className="no-scrollbar flex flex-nowrap gap-1 overflow-x-auto px-4 pb-2 lg:hidden">
+          {nav.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => scrollTo(id)}
+              data-active={activeSection === id}
+              className={`navlink shrink-0 whitespace-nowrap rounded border px-2.5 py-1 text-xs transition-all active:scale-90 ${activeSection === id ? "border-[var(--accent)] font-bold text-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
+            >
+              ./{label}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <main className="mx-auto max-w-[1100px] px-4 pb-16">
-        {/* ---------- hero ---------- */}
-        <section className="relative overflow-hidden py-12 text-center sm:py-16" aria-label="Introduction">
-          <DitherField />
-          <div className="relative">
-            <p className="micro-label text-[var(--dim)]">
-              Registry / One engineer · Riyadh, Saudi Arabia
-            </p>
-            <div className="mt-6">
-              <PixelWordmark word="ATHUL" />
-            </div>
-            <h1 className="mx-auto mt-8 max-w-2xl text-xl font-bold leading-snug text-[var(--text)] sm:text-2xl">
-              Athul P Sudheer — Solution Architect @ Al Rajhi Bank
-            </h1>
-            <div className="mt-3 flex justify-center">
-              <ScrambleLine text="Linux / eBPF engineer · @thesyntaxmind" />
-            </div>
-            <p className="mx-auto mt-5 max-w-[65ch] text-sm leading-6 text-[var(--body)]">
-              I architect corporate banking systems in Riyadh — payment rails, ESB/B2B
-              integrations, Kubernetes in regulated fintech — and spend my nights below
-              the syscall boundary: eBPF tracing, CPU scheduling, reverse engineering.
-            </p>
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => scrollTo("projects")}
-                className="bg-[var(--accent)] px-5 py-2.5 text-sm font-bold text-[var(--on-accent)] transition-opacity hover:opacity-85"
-              >
-                ▦ Browse {PROJECTS.length} projects →
-              </button>
-              <a
-                href="https://github.com/thesyntaxmind"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Open Athul's GitHub profile @thesyntaxmind"
-                className="border border-[var(--border)] bg-[var(--surface)] px-5 py-2.5 text-sm font-bold text-[var(--text)] transition-colors hover:border-[var(--accent-dim)] hover:text-[var(--accent)]"
-              >
-                + GitHub @thesyntaxmind →
-              </a>
-            </div>
-            <p className="mt-5 text-[12px] text-[var(--dim)]">
-              <span className="underline underline-offset-4">{PROJECTS.length} projects listed</span>
-              {"  |  "}
-              <span className="underline underline-offset-4">{SKILLS.length} skill areas</span>
-              {"  |  "}
-              <RiyadhClock />
-            </p>
-
-            {/* Omarchy-style theme slash list */}
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px]">
-              <span className="micro-label text-[var(--dim)]">Theme:</span>
-              {THEMES.map((t, i) => (
-                <span key={t.id} className="flex items-center gap-2">
-                  {i > 0 && <span aria-hidden="true" className="text-[var(--dim)]">/</span>}
-                  <button
-                    type="button"
-                    aria-pressed={theme === t.id}
-                    aria-label={`Switch theme to ${t.label}`}
-                    onClick={() => setTheme(t.id)}
-                    className={
-                      theme === t.id
-                        ? "font-bold text-[var(--accent)] underline underline-offset-4"
-                        : "text-[var(--dim)] transition-colors hover:text-[var(--text)]"
-                    }
-                  >
-                    {t.label}
-                  </button>
-                </span>
-              ))}
-            </div>
+      <main className="relative z-10 mx-auto max-w-6xl px-4 pb-16">
+        {/* ---------- boot + hero ---------- */}
+        <section className="relative overflow-hidden pt-6" aria-label="Introduction">
+          <DotGridHero color={THEME_COLORS[theme]} />
+          <div className="hero-text relative z-10">
+          <div className="min-h-[5.5rem] text-xs leading-5 text-[var(--dim)] sm:text-sm" aria-hidden="true">
+            {bootLines.slice(0, bootStep).map((l) => (
+              <p key={l}>
+                <span className="text-[var(--accent)]">{l.slice(0, 8)}</span>
+                {l.slice(8)}
+              </p>
+            ))}
           </div>
-        </section>
 
-        {/* ---------- just landed ticker ---------- */}
-        <section aria-label="Stack ticker" className="border-y border-[var(--border)]">
-          <div className="flex items-center gap-3 py-2">
-            <p className="micro-label shrink-0 text-[var(--accent)]">Just landed</p>
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <div className={`marquee-track ${marqueePaused ? "paused" : ""}`}>
-                {[0, 1].map((copy) => (
-                  <div key={copy} aria-hidden={copy === 1} className="flex shrink-0 items-center">
-                    {TOOLCHAIN.map((t) => (
-                      <span key={`${copy}-${t}`} className="whitespace-nowrap px-4 text-[12px] text-[var(--dim)]">
-                        {t} <span className="text-[var(--accent)]">●</span>
-                      </span>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
+          <p className="mt-2 text-sm text-[var(--dim)]">
+            <span className="text-[var(--magenta)]">athul@riyadh</span>
+            <span className="text-[var(--cyan)]"> ~/portfolio</span> $ whoami
+          </p>
+          <h1 className="mt-3">
+            <MorphName />
+          </h1>
+          <p className="mt-2 text-lg font-bold sm:text-2xl">
+            Athul P Sudheer <span className="text-[var(--dim)]">—</span>{" "}
+            <span className="text-[var(--amber)]">Solution Architect @ Al Rajhi Bank</span>
+          </p>
+          <p className="mt-1 text-base font-bold text-[var(--dim)] sm:text-lg" aria-hidden="true">
+            <TypewriterRole />
+            <span className="cursor-blink ml-0.5 inline-block h-[1em] w-[0.55em] translate-y-[0.15em] bg-[var(--accent)]" />
+          </p>
+          <p className="mt-4 max-w-2xl leading-7 text-[var(--dim)]">
+            I architect corporate banking systems in Riyadh — payment rails, ESB/B2B
+            integrations, Kubernetes in regulated fintech — and spend my nights below
+            the syscall boundary: eBPF tracing, CPU scheduling, reverse engineering.
+            This page is my terminal. Everything on it actually runs.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
             <button
               type="button"
-              aria-pressed={marqueePaused}
-              aria-label={marqueePaused ? "Resume stack ticker" : "Pause stack ticker"}
-              onClick={() => setMarqueePaused((p) => !p)}
-              className="micro-label shrink-0 border border-[var(--border)] px-2 py-1 text-[var(--dim)] transition-colors hover:text-[var(--accent)]"
+              onClick={() => scrollTo("contact")}
+              className="rounded bg-[var(--accent)] px-4 py-2.5 font-bold text-[var(--on-accent)] transition-transform hover:-translate-y-0.5"
             >
-              {marqueePaused ? "▶ Play" : "❚❚ Pause"}
+              $ ./hire-me
+            </button>
+            <a
+              href="https://github.com/thesyntaxmind"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open Athul's GitHub code"
+              className="rounded border border-[var(--accent-dim)] px-4 py-2.5 font-bold text-[var(--accent)] transition-all hover:-translate-y-0.5 hover:bg-[var(--surface-2)]"
+            >
+              $ ./code ↗
+            </a>
+            <button
+              type="button"
+              onClick={() => scrollTo("projects")}
+              className="rounded border border-[var(--accent-dim)] px-4 py-2.5 font-bold text-[var(--accent)] transition-colors hover:bg-[var(--surface-2)]"
+            >
+              $ ls ~/projects
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                scrollTo("terminal");
+                window.setTimeout(() => inputRef.current?.focus(), 500);
+              }}
+              className="rounded border border-[var(--border)] px-4 py-2.5 text-[var(--dim)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            >
+              $ open terminal_
             </button>
           </div>
-        </section>
-
-        {/* ---------- featured rail ---------- */}
-        <section aria-label="Featured projects" className="mt-12">
-          <SectionHead
-            label="Hidden gems · Featured"
-            title="Featured in the registry"
-            right={`${featured.length} of ${PROJECTS.length} projects`}
-          />
-          <div
-            className="rail-scroll -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-3"
-            aria-label="Featured projects, scroll horizontally"
-          >
-            {featured.map((p) => (
-              <ProjectCard
-                key={p.name}
-                project={p}
-                rank={PROJECTS.indexOf(p) + 1}
-                featured
-              />
-            ))}
           </div>
         </section>
 
-        {/* ---------- project registry ---------- */}
-        <section id="projects" className="mt-14 scroll-mt-20" aria-label="Projects">
-          <SectionHead
-            label="Registry / Browse all projects"
-            title="Discover the work"
-            right={`${visibleProjects.length} shown`}
-          />
+        {/* ---------- marquee ---------- */}
+        <div aria-hidden="true" className="mt-10 overflow-hidden border-y border-[var(--border)] py-2 text-sm font-bold text-[var(--dim)]">
+          <div className="marquee-track">
+            {[0, 1].map((n) => (
+              <span key={n} className="whitespace-nowrap pr-2">
+                {"eBPF ✦ LINUX KERNEL ✦ KUBERNETES ✦ OPENSHIFT ✦ JAVA ✦ SPRING BOOT ✦ IPS / SARIE ✦ REVERSE ENGINEERING ✦ CPU SCHEDULING ✦ SYSCALLS ✦ FINTECH ✦ RIYADH ✦ "}
+              </span>
+            ))}
+          </div>
+        </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <label htmlFor="project-search" className="sr-only">
-                Search projects
-              </label>
-              <input
-                id="project-search"
-                ref={searchRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search projects, stack, status…"
-                autoComplete="off"
-                className="w-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 pr-16 text-sm text-[var(--text)] placeholder:text-[var(--dim)]"
-              />
-              <span
-                aria-hidden="true"
-                className="micro-label pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 border border-[var(--border)] px-1.5 py-0.5 text-[var(--dim)]"
-              >
-                Ctrl K
+        {/* ---------- fastfetch ---------- */}
+        <section id="fastfetch" className="reveal mt-12 scroll-mt-28" aria-label="Fastfetch panel">
+          <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] shadow-[0_0_50px_color-mix(in_srgb,var(--accent)_10%,transparent)]">
+            <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-sm">
+              <span className="text-[var(--magenta)]">athul@riyadh</span>
+              <span className="text-[var(--cyan)]">~</span>
+              <span>$ fastfetch</span>
+              <span className="ml-auto hidden text-xs text-[var(--dim)] sm:inline">
+                {"host athul@riyadh"}
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="project-sort" className="micro-label text-[var(--dim)]">
-                Sort by
-              </label>
-              <select
-                id="project-sort"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as "registry" | "name")}
-                aria-label="Sort projects"
-                className="border border-[var(--border)] bg-[var(--surface)] px-2 py-2.5 text-[12px] uppercase tracking-wider text-[var(--text)]"
-              >
-                <option value="registry">Registry order</option>
-                <option value="name">Name A–Z</option>
-              </select>
+            <div className="grid items-center gap-2 p-4 sm:p-6 lg:grid-cols-2">
+              <div>
+                <Ascii3D shape={shape} paused={paused} color={THEME_COLORS[theme]} />
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  {(["torus", "knot", "dna", "cube", "sphere"] as Shape[]).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={shape === s}
+                      onClick={() => setShape(s)}
+                      className={`rounded border px-3 py-1.5 text-xs font-bold transition-colors ${
+                        shape === s
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                          : "border-[var(--border)] text-[var(--dim)] hover:text-[var(--accent)]"
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-pressed={paused}
+                    onClick={() => setPaused((p) => !p)}
+                    className="rounded border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--dim)] transition-colors hover:text-[var(--accent)]"
+                  >
+                    {paused ? "▶ resume spin" : "❚❚ pause"}
+                  </button>
+                </div>
+                <p className="mt-2 text-center text-xs text-[var(--dim)]">
+                  live 3D ASCII · cinematic camera · shapes morph — tilt it with your pointer
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-base font-bold">
+                  <span className="text-[var(--accent)]">athul</span>
+                  <span className="text-[var(--dim)]">@</span>
+                  <span className="text-[var(--accent)]">riyadh</span>
+                </p>
+                <p className="text-[var(--dim)]" aria-hidden="true">─────────────────────</p>
+                <dl className="mt-2 space-y-1.5 text-sm leading-6">
+                  {specs.map(([k, v]) => (
+                    <div key={k} className="flex gap-2">
+                      <dt className="w-24 shrink-0 font-bold text-[var(--accent)]">{k}</dt>
+                      <dd className="min-w-0">{v}</dd>
+                    </div>
+                  ))}
+                  <LiveSpecs startedAt={startedAt.current} />
+                </dl>
+                <div className="mt-4 space-y-1.5 text-sm" aria-label="Curiosity meter">
+                  <p>
+                    <span className="font-bold text-[var(--accent)]">Curiosity</span>{" "}
+                    <span className="text-[var(--amber)]">{"█".repeat(18)}</span>
+                    <span className="text-[var(--dim)]">{"░".repeat(2)} 92%</span>
+                  </p>
+                  <p>
+                    <span className="font-bold text-[var(--accent)]">Caffeine&nbsp;</span>{" "}
+                    <span className="text-[var(--amber)]">{"█".repeat(13)}</span>
+                    <span className="text-[var(--dim)]">{"░".repeat(7)} 65%</span>
+                  </p>
+                </div>
+                <div className="mt-4 flex gap-1" aria-hidden="true">
+                  {["#f87171", "#fbbf24", "#4ade80", "#22d3ee", "#818cf8", "#e879f9", "#c9d8cc", "#7d9484"].map((c) => (
+                    <span key={c} className="h-4 w-7 rounded-sm" style={{ backgroundColor: c }} />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
+        </section>
 
-          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter projects by category">
-            {categories.map((c) => (
-              <button
-                key={c.name}
-                type="button"
-                aria-pressed={category === c.name}
-                aria-label={`Filter by ${c.name}, ${c.count} projects`}
-                onClick={() => setCategory(c.name)}
-                className={`micro-label border px-2.5 py-1.5 transition-colors ${
-                  category === c.name
-                    ? "border-[var(--accent)] text-[var(--accent)]"
-                    : "border-[var(--border)] text-[var(--dim)] hover:text-[var(--text)]"
-                }`}
-              >
-                {c.name === "ALL" ? "All projects" : c.name}{" "}
-                <span className="opacity-70">{c.count}</span>
-              </button>
-            ))}
-          </div>
-
-          {visibleProjects.length > 0 ? (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleProjects.map((p) => (
-                <ProjectCard key={p.name} project={p} rank={PROJECTS.indexOf(p) + 1} />
+        {/* ---------- whoami ---------- */}
+        <section id="whoami" className="reveal mt-16 scroll-mt-28" aria-label="About">
+          <SectionTitle cmd="cat about.txt" />
+          <div className="grid gap-8 lg:grid-cols-[1.5fr_1fr]">
+            <div className="space-y-4 leading-7 text-[var(--dim)]">
+              <p>
+                <span className="text-[var(--text)]">Two altitudes, one engineer.</span> At
+                application altitude I design how money moves: corporate dividend payouts
+                split per payment and routed over IPS instant payments or SARIE, pain.001
+                messages flowing through ESB and B2B channels, Spring Boot services on
+                OpenShift that have to be right every single time.
+              </p>
+              <p>
+                At kernel altitude I ask how the machine itself decides: which task the
+                scheduler ran and why, what execve lineage a process carries, what a binary
+                really does under Ghidra. eBPF is the bridge — observability with receipts.
+              </p>
+              <p>
+                Based in <span className="text-[var(--text)]">Riyadh</span>, from{" "}
+                <span className="text-[var(--text)]">Kerala</span> (BCA + MCA, University of
+                Kerala). Currently deepening the systems side — funded PhD research in
+                eBPF / scheduling is the next process I want to spawn.
+              </p>
+            </div>
+            <div className="h-fit rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-sm leading-7">
+              <p className="text-[var(--dim)]"># ~/.config/athul/facts.toml</p>
+              {[
+                ["location", '"Riyadh, Saudi Arabia"'],
+                ["role", '"Solution Architect"'],
+                ["employer", '"Al Rajhi Bank"'],
+                ["os", '"Arch (Omarchy) + Hyprland"'],
+                ["editor", '"terminal-first, always"'],
+                ["research", '["eBPF", "scheduling", "syscalls"]'],
+                ["languages", '["Malayalam", "English", "Hindi"]'],
+              ].map(([k, v]) => (
+                <p key={k} className="flex flex-wrap gap-x-2">
+                  <span className="text-[var(--cyan)]">{k}</span>
+                  <span className="text-[var(--dim)]">=</span>
+                  <span className="text-[var(--amber)]">{v}</span>
+                </p>
               ))}
             </div>
-          ) : (
-            <div className="mt-5 border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
-              <p className="micro-label text-[var(--dim)]">Registry / 0 results</p>
-              <p className="mt-2 text-sm text-[var(--body)]">
-                No projects match “{query}” in {category}.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  setCategory("ALL");
-                }}
-                className="mt-4 border border-[var(--accent-dim)] px-4 py-2 text-sm font-bold text-[var(--accent)] transition-colors hover:bg-[var(--surface-2)]"
-              >
-                Clear search →
-              </button>
-            </div>
-          )}
-        </section>
-
-        {/* ---------- whoami + machine card ---------- */}
-        <section id="whoami" className="mt-14 scroll-mt-20" aria-label="About">
-          <SectionHead label="Profile / whoami" title="Two altitudes, one engineer" />
-          <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-            <div className="border border-[var(--border)] bg-[var(--surface)] p-5">
-              <div className="space-y-4 text-sm leading-7 text-[var(--body)]">
-                <p>
-                  At application altitude I design how money moves: corporate dividend
-                  payouts split per payment and routed over IPS instant payments or SARIE,
-                  pain.001 messages flowing through ESB and B2B channels, Spring Boot
-                  services on OpenShift that have to be right every single time.
-                </p>
-                <p>
-                  At kernel altitude I ask how the machine itself decides: which task the
-                  scheduler ran and why, what execve lineage a process carries, what a
-                  binary really does under Ghidra. eBPF is the bridge — observability
-                  with receipts.
-                </p>
-                <p>
-                  Based in <span className="text-[var(--text)]">Riyadh</span>, from{" "}
-                  <span className="text-[var(--text)]">Kerala</span> (BCA + MCA, University
-                  of Kerala). Currently deepening the systems side — funded PhD research
-                  in eBPF / scheduling is the next process I want to spawn.
-                </p>
-              </div>
-              <div className="mt-5 border-t border-[var(--border)] pt-4 text-[13px] leading-7">
-                <p className="text-[var(--dim)]"># ~/.config/athul/facts.toml</p>
-                {FACTS.map(([k, v]) => (
-                  <p key={k}>
-                    <span className="text-[var(--accent)]">{k}</span>
-                    <span className="text-[var(--dim)]"> = </span>
-                    <span className="text-[var(--body)]">{v}</span>
-                  </p>
-                ))}
-              </div>
-            </div>
-
-            {/* fastfetch machine card, registry/install-card style */}
-            <div className="h-fit border border-[var(--border)] bg-[var(--surface)] p-5">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="micro-label text-[var(--accent)]">Machine / fastfetch</p>
-                <p className="micro-label text-[var(--dim)]">T480s</p>
-              </div>
-              <p className="mt-3 text-sm">
-                <span className="font-bold text-[var(--accent)]">athul</span>
-                <span className="text-[var(--dim)]">@</span>
-                <span className="font-bold text-[var(--text)]">riyadh</span>
-              </p>
-              <p aria-hidden="true" className="text-[var(--border)]">─────────────────────</p>
-              <dl className="mt-2 space-y-2.5">
-                {SPECS.map(([k, v]) => (
-                  <div key={k} className="grid grid-cols-[92px_1fr] gap-2 text-[13px] leading-5">
-                    <dt className="micro-label pt-0.5 font-bold text-[var(--accent)]">{k}</dt>
-                    <dd className="text-[var(--body)]">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3">
-                <p className="micro-label text-[var(--dim)]">Local time</p>
-                <p className="text-[12px] text-[var(--accent)]">
-                  <RiyadhClock />
-                </p>
-              </div>
-            </div>
           </div>
         </section>
 
-        {/* ---------- skills registry ---------- */}
-        <section id="skills" className="mt-14 scroll-mt-20" aria-label="Skills">
-          <SectionHead
-            label="Registry / Skill areas"
-            title="Installed capabilities"
-            right={`${SKILLS.length} areas · ${TOOLCHAIN.length} tools`}
-          />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* ---------- skills ---------- */}
+        <section id="skills" className="reveal mt-16 scroll-mt-28" aria-label="Skills">
+          <SectionTitle cmd="htop --skills" />
+          <div className="stagger grid gap-x-10 gap-y-5 md:grid-cols-2">
             {SKILLS.map((s, i) => (
-              <article key={s.name} className="border border-[var(--border)] bg-[var(--surface)] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="micro-label text-[var(--dim)]">
-                    #{String(i + 1).padStart(3, "0")} · {s.group}
-                  </p>
-                  <Badge>{s.level >= 90 ? "Core" : s.level >= 80 ? "Advanced" : "Working"}</Badge>
+              <div key={s.name}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-bold">{s.name}</h3>
+                  <span className="text-sm text-[var(--accent)]">{s.level}%</span>
                 </div>
-                <h3 className="mt-3 text-[15px] font-bold leading-snug text-[var(--text)]">{s.name}</h3>
-                <p className="mt-1.5 text-[13px] leading-5 text-[var(--body)]">{s.note}</p>
-                <p className="micro-label mt-3 text-[var(--dim)]">
-                  Depth <span className="text-[var(--accent)]">{s.level >= 90 ? "Core" : s.level >= 80 ? "Advanced" : "Working"}</span>
-                  {" · "}Self-assessed
-                </p>
-              </article>
+                <div
+                  className="mt-1.5 h-3 overflow-hidden rounded-sm bg-[var(--surface-2)]"
+                  role="img"
+                  aria-label={`${s.name}: ${s.level} percent, self-assessed`}
+                >
+                  <div
+                    className="skill-bar h-full bg-[linear-gradient(90deg,var(--accent-dim),var(--accent))]"
+                    style={{ width: `${s.level}%`, animationDelay: `${i * 120}ms` }}
+                  />
+                </div>
+                <p className="mt-1 text-sm text-[var(--dim)]">{s.note}</p>
+              </div>
             ))}
           </div>
-          <div className="mt-5 border border-[var(--border)] bg-[var(--surface)] p-4">
-            <p className="micro-label text-[var(--dim)]">
-              Toolchain <span className="text-[var(--accent)]">{TOOLCHAIN.length}</span>
-            </p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {TOOLCHAIN.map((t) => (
-                <Chip key={t}>{t}</Chip>
-              ))}
-            </div>
+          <div className="mt-8 flex flex-wrap gap-2" aria-label="Toolchain">
+            {[
+              "Linux", "eBPF", "bpftrace", "Java", "Spring Boot", "Kubernetes", "OpenShift",
+              "Docker", "ESB", "pain.001", "IPS", "SARIE", "Ghidra", "JADX", "Arch", "Hyprland",
+              "Tailscale", "Git", "PostgreSQL", "REST", "DevOps",
+            ].map((t) => (
+              <span
+                key={t}
+                className="rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--dim)] transition-colors hover:border-[var(--accent-dim)] hover:text-[var(--accent)]"
+              >
+                {t}
+              </span>
+            ))}
           </div>
         </section>
 
-        {/* ---------- experience hairline rows ---------- */}
-        <section id="experience" className="mt-14 scroll-mt-20" aria-label="Experience">
-          <SectionHead
-            label="Log / git log --oneline career"
-            title="Experience"
-            right={`${EXPERIENCE.length} entries`}
-          />
-          <ol>
-            {EXPERIENCE.map((e) => (
-              <li
-                key={e.title}
-                className="grid gap-1 border-t border-[var(--border)] py-5 first:border-t-0 sm:grid-cols-[120px_1fr] sm:gap-6"
+        {/* ---------- projects ---------- */}
+        <section id="projects" className="reveal mt-16 scroll-mt-28" aria-label="Projects">
+          <SectionTitle cmd="ls -la ~/projects" />
+          <div className="stagger grid gap-4 md:grid-cols-2">
+            {PROJECTS.map((p) => (
+              <Tilt key={p.name} className="h-full">
+              <article
+                className="group h-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 transition-all hover:-translate-y-0.5 hover:border-[var(--accent-dim)] hover:shadow-[0_8px_36px_color-mix(in_srgb,var(--accent)_12%,transparent)]"
               >
-                <p className="micro-label pt-1 font-bold text-[var(--accent)]">{e.when}</p>
-                <div>
-                  <h3 className="text-base font-bold text-[var(--text)]">{e.title}</h3>
-                  <p className="mt-0.5 text-[13px] text-[var(--dim)]">{e.place}</p>
-                  <p className="mt-2 max-w-[65ch] text-sm leading-6 text-[var(--body)]">{e.desc}</p>
+                <p className="text-xs text-[var(--dim)]">
+                  drwxr-xr-x athul athul <span className="text-[var(--cyan)]">{p.tag}</span>
+                </p>
+                <h3 className="mt-2 text-lg font-bold text-[var(--accent)]">{p.name}</h3>
+                <p className="mt-2 leading-6 text-[var(--dim)]">{p.desc}</p>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {p.stack.map((t) => (
+                    <span key={t} className="rounded bg-[var(--surface-2)] px-2 py-0.5 text-xs text-[var(--cyan)]">
+                      {t}
+                    </span>
+                  ))}
+                  <span className="ml-auto text-xs text-[var(--amber)]">● {p.status}</span>
                 </div>
+              </article>
+              </Tilt>
+            ))}
+          </div>
+        </section>
+
+        {/* ---------- experience ---------- */}
+        <section id="experience" className="reveal mt-16 scroll-mt-28" aria-label="Experience">
+          <SectionTitle cmd="git log --oneline career" />
+          <ol className="relative space-y-8 border-l border-[var(--border)] pl-6 sm:pl-8">
+            {EXPERIENCE.map((e) => (
+              <li key={e.title} className="relative">
+                <span
+                  className="absolute -left-6 top-1.5 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-[var(--bg)] bg-[var(--accent)] sm:-left-8"
+                  aria-hidden="true"
+                />
+                <p className="text-sm text-[var(--amber)]">
+                  * {e.when} <span className="text-[var(--dim)]">— {e.place}</span>
+                </p>
+                <h3 className="mt-1 text-lg font-bold">{e.title}</h3>
+                <p className="mt-1 max-w-2xl leading-6 text-[var(--dim)]">{e.desc}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        {/* ---------- terminal ---------- */}
-        <section id="terminal" className="mt-14 scroll-mt-20" aria-label="Interactive terminal">
-          <SectionHead label="Console / ./terminal --interactive" title="Try the shell" right="help ↵" />
-          <Terminal onTheme={setTheme} />
+        {/* ---------- interactive terminal ---------- */}
+        <section id="terminal" className="reveal mt-16 scroll-mt-28" aria-label="Interactive terminal">
+          <SectionTitle cmd="./terminal --interactive" />
+          <div className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[#04070a] shadow-[0_0_50px_color-mix(in_srgb,var(--accent)_10%,transparent)]">
+            <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-sm">
+              <span className="flex gap-1.5" aria-hidden="true">
+                <span className="h-3 w-3 rounded-full bg-[#f87171]" />
+                <span className="h-3 w-3 rounded-full bg-[#fbbf24]" />
+                <span className="h-3 w-3 rounded-full bg-[#4ade80]" />
+              </span>
+              <span className="text-[var(--dim)]">visitor@athul-os: ~/portfolio</span>
+              <button
+                type="button"
+                onClick={() => runCommand("clear")}
+                className="ml-auto rounded px-2 py-0.5 text-xs text-[var(--dim)] hover:text-[var(--accent)]"
+              >
+                clear
+              </button>
+            </div>
+            <div
+              ref={termScrollRef}
+              className="h-80 overflow-y-auto p-4 text-sm leading-6"
+              onClick={() => inputRef.current?.focus()}
+            >
+              {lines.map((l) =>
+                l.kind === "cmd" ? (
+                  <p key={l.id} className="whitespace-pre-wrap break-words">
+                    <span className="font-bold text-[var(--accent)]">visitor@athul-os</span>
+                    <span className="text-[var(--cyan)]"> ~/portfolio</span>
+                    <span className="text-[var(--dim)]"> $ </span>
+                    {l.text}
+                  </p>
+                ) : (
+                  <p
+                    key={l.id}
+                    className={`whitespace-pre-wrap break-words ${
+                      l.kind === "err"
+                        ? "text-[var(--red)]"
+                        : l.kind === "sys"
+                          ? "text-[var(--cyan)]"
+                          : "text-[var(--dim)]"
+                    }`}
+                  >
+                    {l.text}
+                  </p>
+                ),
+              )}
+              <form onSubmit={onSubmit} className="flex items-center gap-0">
+                <label htmlFor="terminal-input" className="shrink-0">
+                  <span className="font-bold text-[var(--accent)]">visitor@athul-os</span>
+                  <span className="hidden text-[var(--cyan)] sm:inline"> ~/portfolio</span>
+                  <span className="text-[var(--dim)]"> $&nbsp;</span>
+                </label>
+                <input
+                  id="terminal-input"
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={onKeyDown}
+                  aria-label="Terminal command input. Type help and press Enter."
+                  placeholder="type `help`…"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="min-w-[9rem] flex-1 bg-transparent text-base text-[var(--text)] caret-[var(--accent)] outline-none placeholder:text-[var(--dim)]"
+                />
+              </form>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2" aria-label="Quick commands">
+            {["help", "whoami", "projects", "skills", "theme amber", "shape cube", "matrix", "sudo hire-athul"].map(
+              (c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => runCommand(c)}
+                  className="rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--dim)] transition-colors hover:border-[var(--accent-dim)] hover:text-[var(--accent)]"
+                >
+                  $ {c}
+                </button>
+              ),
+            )}
+          </div>
         </section>
 
         {/* ---------- contact ---------- */}
-        <section id="contact" className="mt-14 scroll-mt-20" aria-label="Contact">
-          <SectionHead label="Registry / Contact" title="Open a channel" right={`${LINKS.length} links`} />
-          <p className="max-w-[65ch] text-sm leading-6 text-[var(--body)]">
-            Open to conversations about solution architecture, fintech platforms, eBPF /
-            kernel research, and funded PhD opportunities in systems. The fastest signal:
+        <section id="contact" className="reveal mt-16 scroll-mt-28" aria-label="Contact">
+          <SectionTitle cmd="cat contact.md" />
+          <p className="max-w-2xl leading-7 text-[var(--dim)]">
+            Open to conversations about solution architecture, fintech platforms,
+            eBPF / kernel research, and funded PhD opportunities in systems.
+            The fastest signal:
           </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            {LINKS.map((l, i) => (
-              <article key={l.id} className="border border-[var(--border)] bg-[var(--surface)] p-4">
-                <p className="micro-label text-[var(--dim)]">
-                  #{String(i + 1).padStart(3, "0")} · {l.label}
-                </p>
-                <h3 className="mt-3 break-words text-[15px] font-bold text-[var(--text)]">{l.handle}</h3>
-                <p className="micro-label mt-2 text-[var(--dim)]">
-                  Channel <span className="text-[var(--accent)]">Open</span>
-                </p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {LINKS.map((l) => (
+              <div
+                key={l.id}
+                className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--accent-dim)]"
+              >
+                <p className="text-xs text-[var(--dim)]">[{l.id}]</p>
+                <p className="mt-1 text-lg font-bold">{l.label}</p>
+                <p className="text-sm text-[var(--cyan)]">{l.handle}</p>
                 <div className="mt-4 flex gap-2">
                   <a
                     href={l.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Open Athul's ${l.label} profile`}
-                    className="flex-1 bg-[var(--accent)] px-3 py-2 text-center text-[12px] font-bold text-[var(--on-accent)] transition-opacity hover:opacity-85"
+                    className="rounded bg-[var(--accent)] px-3 py-1.5 text-sm font-bold text-[var(--on-accent)] transition-transform hover:-translate-y-0.5"
                   >
                     open ↗
                   </a>
                   <button
                     type="button"
+                    onClick={() => copyLink(l.id, l.handle)}
                     aria-label={`Copy Athul's ${l.label} handle`}
-                    onClick={async () => {
-                      if (await copyText(l.handle)) {
-                        setCopiedLink(l.id);
-                        window.setTimeout(() => setCopiedLink(null), 1600);
-                      }
-                    }}
-                    className="flex-1 border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[12px] text-[var(--body)] transition-colors hover:border-[var(--accent-dim)] hover:text-[var(--accent)]"
+                    className="rounded border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--dim)] transition-colors hover:text-[var(--accent)]"
                   >
-                    {copiedLink === l.id ? "copied ✓" : "copy handle"}
+                    {copied === l.id ? "copied ✓" : "copy handle"}
                   </button>
                 </div>
-              </article>
+              </div>
             ))}
           </div>
-          <p className="mt-6 text-sm leading-6 text-[var(--body)]">
-            Architect by day, kernel explorer by night — if your team needs both
-            altitudes, you know where to find me.
-          </p>
+
+          <div className="mt-10 rounded-[var(--radius)] border border-dashed border-[var(--accent-dim)] bg-[var(--surface)] p-6 text-center">
+            <p className="text-sm text-[var(--dim)]">$ sudo hire-athul --now</p>
+            <p className="glow mt-2 text-xl font-bold text-[var(--accent)] sm:text-2xl">
+              [sudo] permission granted.
+            </p>
+            <p className="mx-auto mt-2 max-w-xl leading-6 text-[var(--dim)]">
+              Architect by day, kernel explorer by night — if your team needs both
+              altitudes, you know where to find me.
+            </p>
+          </div>
         </section>
 
-        <footer className="mt-14 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-5">
-          <p className="micro-label text-[var(--dim)]">
-            <span className="text-[var(--accent)]">THESYNTAXMIND</span> / Athul P Sudheer
+        <footer className="mt-16 border-t border-[var(--border)] pt-6 text-sm text-[var(--dim)]">
+          <p>
+            <span className="text-[var(--magenta)]">athul@riyadh</span>
+            <span className="text-[var(--cyan)]"> ~/portfolio</span> $ exit
           </p>
-          <p className="micro-label text-[var(--dim)]">
-            React + Bun · GitHub Pages · <RiyadhClock />
+          <p className="mt-1">
+            logout · process exited with code <span className="text-[var(--accent)]">0</span> ·
+            rendered live in your browser — ASCII, 3D and all · <FooterClock />
           </p>
         </footer>
       </main>
     </div>
+  );
+}
+
+/* Isolated so per-second / per-keystroke updates never re-render the page
+   (that was competing with the ASCII renderer's frame budget). */
+function TypewriterRole() {
+  return <>{useTypewriter(ROLES.slice(1))}</>;
+}
+
+function riyadhParts(now: number) {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Riyadh", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).format(now);
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Riyadh", weekday: "short", day: "2-digit", month: "short", year: "numeric",
+  }).format(now);
+  return { time, date };
+}
+
+function LiveSpecs({ startedAt }: { startedAt: number }) {
+  const now = useNow(1000);
+  const { time, date } = riyadhParts(now);
+  return (
+    <>
+      <div className="flex gap-2">
+        <dt className="w-24 shrink-0 font-bold text-[var(--accent)]">Uptime</dt>
+        <dd className="min-w-0">{formatUptime(now - startedAt)}</dd>
+      </div>
+      <div className="flex gap-2">
+        <dt className="w-24 shrink-0 font-bold text-[var(--accent)]">Riyadh</dt>
+        <dd className="min-w-0">{time} AST · {date}</dd>
+      </div>
+    </>
+  );
+}
+
+function FooterClock() {
+  const now = useNow(1000);
+  const { time, date } = riyadhParts(now);
+  return <>{date}, {time} AST</>;
+}
+
+function SectionTitle({ cmd }: { cmd: string }) {
+  return (
+    <h2 className="mb-6 text-lg font-bold sm:text-xl">
+      <span className="text-[var(--magenta)]">athul@riyadh</span>
+      <span className="text-[var(--cyan)]"> ~/portfolio</span>
+      <span className="text-[var(--dim)]"> $ </span>
+      <span className="text-[var(--accent)]">{cmd}</span>
+    </h2>
   );
 }
