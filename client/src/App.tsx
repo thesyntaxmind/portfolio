@@ -1,7 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
-import { api } from "./api";
 import { Companion, FxLayer, MorphName, Tilt, DotGridHero, type Character } from "./fx";
 
 /* ------------------------------------------------------------------ */
@@ -700,7 +697,6 @@ export function App() {
   const [bootStep, setBootStep] = useState(0);
   const startedAt = useRef(Date.now());
 
-  const host = useQuery({ queryKey: ["host"], queryFn: () => api.getHostInfo({}) });
 
   const [lines, setLines] = useState<TermLine[]>([
     mkLine("sys", "athul-os 6.12 (portfolio edition) — tty1"),
@@ -1057,7 +1053,6 @@ export function App() {
           }
         }}
       />
-      <SafeAreaTopScrim backgroundColor="var(--bg)" />
       {matrix && <MatrixRain color={THEME_COLORS[theme]} />}
 
       {/* ---------- window chrome / nav ---------- */}
@@ -1204,7 +1199,7 @@ export function App() {
               <span className="text-[var(--cyan)]">~</span>
               <span>$ fastfetch</span>
               <span className="ml-auto hidden text-xs text-[var(--dim)] sm:inline">
-                {host.data ? `host ${host.data.host} · synced` : "host athul@riyadh"}
+                {"host athul@riyadh"}
               </span>
             </div>
             <div className="grid items-center gap-2 p-4 sm:p-6 lg:grid-cols-2">
