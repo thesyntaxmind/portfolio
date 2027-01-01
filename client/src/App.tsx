@@ -16,7 +16,7 @@ const THEME_COLORS: Record<Theme, string> = {
 };
 
 const LINKS = [
-  { id: "github", label: "GitHub", handle: "@call-me-ATHUL", url: "https://github.com/call-me-ATHUL" },
+  { id: "github", label: "GitHub", handle: "@thesyntaxmind", url: "https://github.com/thesyntaxmind" },
   { id: "linkedin", label: "LinkedIn", handle: "in/athulpsudheer", url: "https://www.linkedin.com/in/athulpsudheer" },
   { id: "x", label: "X", handle: "@syntax_min9", url: "https://x.com/syntax_min9" },
 ] as const;
@@ -931,8 +931,8 @@ export function App() {
       case "code":
       case "url":
       case "github":
-        push("code → https://github.com/call-me-ATHUL  (opening…)");
-        window.open("https://github.com/call-me-ATHUL", "_blank", "noopener,noreferrer");
+        push("code → https://github.com/thesyntaxmind  (opening…)");
+        window.open("https://github.com/thesyntaxmind", "_blank", "noopener,noreferrer");
         break;
       case "coffee":
         push("☕ brewing… error: coffee.service is masked. Tea, then. (karak, obviously)");
@@ -1151,7 +1151,7 @@ export function App() {
               $ ./hire-me
             </button>
             <a
-              href="https://github.com/call-me-ATHUL"
+              href="https://github.com/thesyntaxmind"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open Athul's GitHub code"
